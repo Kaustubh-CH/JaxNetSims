@@ -1,0 +1,98 @@
+# Fit target: CDKL5.h5 well 0 (MaxWell MaxTwo HD-MEA)
+data:
+  path: /home/ktub/CDKL5.h5
+  well: 0
+  # 300 s recording is split into non-overlapping windows of `window_s`; the target
+  # feature vector is the median across windows and sigma is their spread.
+  window_s: 30.0
+  bin_ms: 20.0
+  # Electrode -> unit consolidation, reported as a diagnostic only; the features are
+  # unit-count invariant so this never enters the fit.
+  # This recording routes 1020 electrodes on a 70 um grid, not a dense block, so a spike
+  # is rarely visible on two of them: at these settings only ~10% of electrodes merge.
+  # The radius must exceed the 70 um pitch or nothing is even a candidate. Loosening
+  # `consolidate_coincidence_frac` below ~0.3 makes the synchronous bursting merge
+  # unrelated electrodes into runaway groups.
+  consolidate_units: true
+  consolidate_coincidence_ms: 0.5
+  consolidate_radius_um: 75.0
+  consolidate_coincidence_frac: 0.30
+
+network:
+  n_neurons: 500
+  frac_inhibitory: 0.2
+  # Distance-dependent connectivity: p(d) proportional to exp(-d / lambda_um), rescaled
+  # so the expected in-degree equals `mean_in_degree` regardless of N or lambda.
+  mean_in_degree: 30.0
+  lambda_um: 600.0
+  # well footprint (micrometres) the neurons are scattered over
+  extent_um: [2000.0, 4000.0]
+  # fixed structural seed - connectivity is not trained
+  seed: 0
+  # single-compartment point neurons
+  radius_um: 10.0
+  length_um: 20.0
+
+sim:
+  t_ms: 30000.0
+  dt_ms: 0.05
+  bin_ms: 20.0
+  # soft spike indicator: sigmoid((v - v_soft_th) / v_soft_beta), summed over the bin
+  # and scaled so that one action potential contributes ~1.0
+  v_soft_th: -20.0
+  v_soft_beta: 2.0
+  # OU background drive
+  ou_tau_ms: 5.0
+  # discard the first `burn_in_ms` before feature extraction
+  burn_in_ms: 2000.0
+  solver: bwd_euler
+  voltage_solver: jaxley.dhs
+
+features:
+  # network burst detection on population rate r(t) (fraction of units active per bin)
+  nb_threshold_sigma: 4.0
+  nb_merge_gap_ms: 100.0
+  nb_soft_beta: 0.15        # relative to (thr - baseline); softness of the burst mask
+  # super-burst: same machinery on a slow envelope of the burst train
+  sb_smooth_s: 1.5
+  sb_threshold_sigma: 1.0
+  # rate distribution
+  rate_quantiles: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+  active_rate_hz: 0.1
+  # autocorrelation of r(t)
+  acf_max_lag_s: 15.0
+  acf_n_lags: 40
+  # log-PSD bands (Hz)
+  psd_bands: [[0.02, 0.1], [0.1, 0.3], [0.3, 1.0], [1.0, 3.0], [3.0, 10.0]]
+
+loss:
+  # weights per feature group
+  weights:
+    rate: 1.0
+    burst: 2.0
+    superburst: 1.5
+    acf: 1.0
+    psd: 1.0
+  # penalise silent / saturated regimes early in training
+  regularizer_weight: 10.0
+  target_rate_lo: 0.002
+  target_rate_hi: 0.5
+
+train:
+  # Stage A: forward-only Sobol sweep for initialisation
+  stage_a:
+    n_samples: 64
+    t_ms: 5000.0
+    n_neurons: 200
+  # Stage B: gradient descent
+  stage_b:
+    n_steps: 200
+    # The network is chaotic: a step of ~0.05 in the unconstrained parameter space lands
+    # well outside the range where the local gradient predicts anything (see the
+    # finite-difference study in tests/test_gradients.py). Keep the learning rate small
+    # and average several noise realisations per step to tame the gradient variance.
+    lr: 0.005
+    lr_final_frac: 0.1
+    grad_clip: 1.0
+    grad_seeds: 4
+  out_dir: outputs/well0

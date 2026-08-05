@@ -1,0 +1,13 @@
+# jaxley 0.13.0's `solver_gate.save_exp` still calls `jnp.clip(x, a_max=...)`, and JAX
+# removed the `a_min`/`a_max` keywords in 0.6.0. Upstream jaxley has since switched to
+# `jnp.minimum`, but that fix is not in a release yet, so JAX is held below 0.6.
+jax[cpu]>=0.4.36,<0.6
+jaxley==0.13.0
+optax
+h5py
+numpy
+scipy
+matplotlib
+pandas>=2.2.0
+pyyaml
+tqdm

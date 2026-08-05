@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jaxnetsims"
+version = "0.1.0"
+description = "Differentiable Jaxley network fitted to MaxWell HD-MEA recordings"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: takes minutes; deselect with -m 'not slow'"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning"]
